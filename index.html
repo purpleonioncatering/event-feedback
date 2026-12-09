@@ -144,7 +144,7 @@
       <div id="evtTypeQ">
       <label class="req">Event number</label>
       <input type="text" id="eventNumber" inputmode="numeric" pattern="[0-9]{5}"
-             placeholder="62977" required>
+             placeholder="62977" required oninput="checkerShow()">
       <p class="hint">The 5-digit invoice number.</p>
 
       <label class="req">Event date</label>
@@ -241,6 +241,15 @@
         <input type="text" id="equipmentDetail" maxlength="140"
                placeholder="2 of 4 induction burners dead on arrival" oninput="cnt(this)">
         <p class="count"></p>
+      </div>
+
+      <!-- v29 (2026-12-09): arrival time + on time, both required; the checker comes from Nowsta -->
+      <label class="req">What time did the truck arrive?</label>
+      <input type="time" id="truckArrival">
+      <p class="hint" id="checkerLine" style="display:none"></p>
+      <div class="reveal" id="checkerWrap">
+        <label>Who checked the truck at POC?</label>
+        <input type="text" id="truckChecker" maxlength="60" placeholder="Name, if you know it">
       </div>
 
       <label class="req">Did the truck arrive on time?</label>
@@ -1129,6 +1138,11 @@ var ES = {
   'Which piece, and what happened?': '¿Qué pieza y qué pasó?',
   '2 of 4 induction burners dead on arrival': '2 de 4 hornillas de inducción no funcionaban al llegar',
   'Did the truck arrive on time?': '¿El camión llegó a tiempo?',
+  'What time did the truck arrive?': '¿A qué hora llegó el camión?',
+  'Who checked the truck at POC?': '¿Quién revisó el camión en POC?',
+  'Name, if you know it': 'Nombre, si lo sabes',
+  'Enter the time the truck arrived.': 'Pon la hora en que llegó el camión.',
+  'This form changed. Reload the page and fill in the truck arrival time.': 'El formulario cambió. Recarga la página y pon la hora de llegada del camión.',
   'How late, and what happened?': '¿Qué tan tarde y qué pasó?',
   '30 minutes late, wrong address given to driver': '30 minutos tarde, le dieron la dirección equivocada al chofer',
   'How did service go overall? (1 rough — 5 excellent)': '¿Cómo salió el servicio en general? (1 difícil — 5 excelente)',
@@ -1870,6 +1884,19 @@ function pickEvent() {
   document.getElementById('eventDate').value = e ? e.date : '';
   refreshMenuPicks();   // v20
   platedToggle();       // v25
+  checkerShow();        // v29
+}
+/* v29: the truck checker comes with the event list (Nowsta). Shown read-only; typed only when it is blank. */
+function checkerShow() {
+  var num = val('eventNumber'), e = EVT.list.filter(function (x) { return x.num === num; })[0];
+  var line = document.getElementById('checkerLine');
+  if (e && e.checker) {
+    line.textContent = L('Truck checked at POC by ', 'Camión revisado en POC por ') + e.checker +
+      (e.checkTime ? L(' at ', ' a las ') + e.checkTime : '') + '.';
+    line.style.display = '';
+    document.getElementById('truckChecker').value = '';
+  } else line.style.display = 'none';
+  rev('checkerWrap', !(e && e.checker));
 }
 /* v25: plated or not. TPP's service style arrives with the event list. */
 function tppPlated() {
@@ -1950,6 +1977,7 @@ function sendReport() {
     if (radio('equipment') !== 'Yes' && !val('equipmentDetail'))
       return msg('err', 'Say which piece of equipment, and what happened.');
 
+    if (!val('truckArrival')) return msg('err', 'Enter the time the truck arrived.');
     if (!radio('truckOnTime')) return msg('err', 'Please answer the truck arrival question.');
     if (radio('truckOnTime') === 'No' && !val('truckLateDetail'))
       return msg('err', 'Say how late the truck was and what happened.');
@@ -2217,6 +2245,7 @@ function sendReport() {
       email: val('email'), role: role,
       equipment: radio('equipment'), equipmentDetail: val('equipmentDetail'),
       truckOnTime: radio('truckOnTime'), truckLateDetail: val('truckLateDetail'),
+      truckArrival: val('truckArrival'), truckChecker: val('truckChecker'),   // v29
       service: radio('service'), wentWell: wentWell, otherNotes: otherNotes,
       captain: captain, bar: bar, salesTasting: salesTasting, salesEvent: salesEvent,
       salesPhotos: salesPhotos, items: items, lang: LANG,
