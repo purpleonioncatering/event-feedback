@@ -1275,6 +1275,8 @@ var ES = {
   'Stale, hard, melted, raw, broken or the wrong texture = Quality or condition on arrival.': 'Viejo, duro, derretido, crudo, roto o con la textura equivocada = Calidad o estado al llegar.',
   'Say whether any food item had a problem.': 'Di si algún plato tuvo un problema.',
   'Add the item that had a problem.': 'Agrega el plato que tuvo el problema.',
+  'This form was updated. Refreshing it now; your answers are kept.': 'El formulario se actualizó. Se está recargando; tus respuestas se guardan.',
+  'This form is out of date. Close this page and open the form link again (or pull down to refresh). Then fill it out again.': 'Este formulario está desactualizado. Cierra esta página y abre el enlace del formulario otra vez (o desliza hacia abajo para recargar). Luego llénalo otra vez.',
   'say what happened, in a few words.': 'di qué pasó, en pocas palabras.',
   '+ Add an item that had a problem': '+ Agregar un plato que tuvo un problema',
   'Send report': 'Enviar reporte', 'Sending…': 'Enviando…', 'Uploading…': 'Subiendo…',
@@ -1880,6 +1882,7 @@ function loadEvents() {
     });
     document.getElementById('evtPickQ').style.display = '';
     document.getElementById('evtTypeQ').style.display = 'none';
+    restorePick();   // v34
   };
   try {
     if (window.google && google.script && google.script.run) {
@@ -1945,6 +1948,101 @@ function leadPhotoRows() {
     return { file: f.files && f.files[0], caption: r.querySelector('.lpCap').value.trim(), blank: !!f._blank };
   }).filter(function (r) { return r.file; });
 }
+/* ---------------- v34: the form keeps itself current, and keeps what was typed ----------------
+   FORM_VERSION is checked against the server's minimum when the page opens, when the phone brings it back, and on
+   Send. An out-of-date copy saves its answers, then reloads itself past the phone's saved copy. Answers (not photos)
+   are saved on this phone as they are typed and come back after any reload; a sent report clears them. */
+var FORM_VERSION = 34;
+var DRAFT_KEY = 'po_feedback_draft', DRAFT_DAYS = 3;
+function saveDraft() {
+  try {
+    var f = document.getElementById('f'), d = { at: Date.now(), v: FORM_VERSION, fields: {}, radios: {}, checks: {}, items: [] };
+    [].slice.call(f.querySelectorAll('input[id], select[id], textarea[id]')).forEach(function (el) {
+      if (el.type === 'file' || el.type === 'radio') return;
+      if (el.type === 'checkbox') d.checks[el.id] = el.checked; else d.fields[el.id] = el.value;
+    });
+    [].slice.call(f.querySelectorAll('input[type=radio]:checked')).forEach(function (el) { d.radios[el.name] = el.value; });
+    d.multi = {};
+    [].slice.call(f.querySelectorAll('input[type=checkbox][name]:not([id])')).forEach(function (el) {
+      (d.multi[el.name] = d.multi[el.name] || []); if (el.checked) d.multi[el.name].push(el.value);
+    });
+    [].slice.call(document.querySelectorAll('#items .item')).forEach(function (b) {
+      var q = function (c) { var e = b.querySelector(c); return e ? e.value : ''; };
+      d.items.push({ pick: q('.menuPick'), name: q('.menuItem'), temp: q('.tempF'), sev: q('.sev'), what: q('.what'),
+        probs: [].slice.call(b.querySelectorAll('.probs input:checked')).map(function (c) { return c.value; }) });
+    });
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+  } catch (e) {}
+}
+var draftTimer = null;
+function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); }
+function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
+function fire(el, type) { try { el.dispatchEvent(new Event(type, { bubbles: true })); } catch (e) {} }
+var DRAFT = null;
+function restoreDraft() {
+  try {
+    var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (!d || Date.now() - d.at > DRAFT_DAYS * 86400000) { clearDraft(); return false; }
+    DRAFT = d;
+    var set = function (id, v) { var el = document.getElementById(id); if (!el || el.type === 'file') return; el.value = v; fire(el, 'input'); fire(el, 'change'); };
+    if (d.fields.role !== undefined) set('role', d.fields.role);
+    Object.keys(d.fields).forEach(function (id) { if (id !== 'role' && id !== 'eventPick') set(id, d.fields[id]); });
+    Object.keys(d.checks || {}).forEach(function (id) { var el = document.getElementById(id); if (el) { el.checked = d.checks[id]; fire(el, 'change'); } });
+    Object.keys(d.radios).forEach(function (n) {
+      [].slice.call(document.querySelectorAll('input[type=radio]')).forEach(function (el) {
+        if (el.name === n && el.value === d.radios[n]) { el.checked = true; fire(el, 'change'); }
+      });
+    });
+    Object.keys(d.multi || {}).forEach(function (n) {
+      [].slice.call(document.querySelectorAll('input[type=checkbox]')).forEach(function (el) {
+        if (el.name === n && !el.id) { el.checked = d.multi[n].indexOf(el.value) !== -1; fire(el, 'change'); }
+      });
+    });
+    (d.items || []).forEach(function (it) {
+      addItem();
+      var b = document.getElementById('items').lastElementChild;
+      var put = function (c, v) { var e = b.querySelector(c); if (e && v !== undefined) { e.value = v; fire(e, 'input'); fire(e, 'change'); } };
+      put('.menuItem', it.name); put('.tempF', it.temp); put('.sev', it.sev); put('.what', it.what);
+      [].slice.call(b.querySelectorAll('.probs input')).forEach(function (c) { c.checked = it.probs.indexOf(c.value) !== -1; fire(c, 'change'); });
+    });
+    msg('ok', L('Your answers are back. Re-attach any photos.', 'Tus respuestas volvieron. Vuelve a adjuntar las fotos.'));
+    return true;
+  } catch (e) { return false; }
+}
+/* the event pick-list arrives later; put the picked event back once it is there */
+function restorePick() {
+  try {
+    if (!DRAFT || !DRAFT.fields.eventPick) return;
+    var sel = document.getElementById('eventPick');
+    sel.value = DRAFT.fields.eventPick;
+    if (sel.value) pickEvent();
+    (DRAFT.items || []).forEach(function (it, i) {
+      var b = document.querySelectorAll('#items .item')[i], m = b && b.querySelector('.menuPick');
+      if (m && it.pick) { m.value = it.pick; fire(m, 'change'); }
+    });
+  } catch (e) {}
+}
+function reloadFresh() {
+  saveDraft();
+  try {
+    if (sessionStorage.getItem('po_feedback_reloaded') === String(FORM_VERSION)) return false;   // once per version: no loops
+    sessionStorage.setItem('po_feedback_reloaded', String(FORM_VERSION));
+  } catch (e) {}
+  location.replace(location.pathname + '?v=' + Date.now());
+  return true;
+}
+function versionGuard() {
+  try {
+    var done = function (res) { if (res && res.ok && +res.min > FORM_VERSION) reloadFresh(); };
+    if (window.google && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(done).withFailureHandler(function () {}).versionCheck();
+      return;
+    }
+    fetch(ENDPOINT, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                      body: JSON.stringify({ versionCheck: true }) }).then(function (r) { return r.json(); }).then(done, function () {});
+  } catch (e) {}
+}
+
 function send(payload, done, fail) {
   if (window.google && google.script && google.script.run) {
     google.script.run.withSuccessHandler(done).withFailureHandler(fail).submitReport(payload);
@@ -2284,13 +2382,16 @@ function sendReport() {
     };
     if (crew) { payload.plated = plated; payload.notPlatedWhy = notPlatedWhy; }   // v25
     if (crewRole()) payload.anyItems = anyItems;   // v32
+    payload.formVersion = FORM_VERSION;   // v34
     if (leaderTastingData) { payload.leaderTasting = leaderTastingData; payload.service = ''; }   // v19
     if (training) payload.training = training;   // v9: omitted entirely when the section is not showing
     send(payload, function (res) {
       btn.disabled = false; btn.textContent = t('Send report');
       // t(): a server refusal that is also a page string (the v9 training ones) shows in Spanish
+      if (res && res.reload && reloadFresh()) return;   // v34: out of date, answers saved, reloading
       if (!res || !res.ok) return msg('err', L('Not saved: ', 'No se guardó: ') + t((res && res.error) || 'unknown error') +
         L(' — screenshot this and email it to kitchen@purpleonioncatering.com.', ' — toma una captura y mándala a kitchen@purpleonioncatering.com.'));
+      clearDraft();   // v34
       document.getElementById('f').style.display = 'none';
       document.getElementById('guide').style.display = 'none';
       msg('ok', L('Got it — thank you. ', 'Recibido — ¡gracias! ') + (res.items
@@ -2310,6 +2411,13 @@ function sendReport() {
 /* start in the language this phone used last time */
 try { if (localStorage.getItem('po_feedback_lang') === 'es') { LANG = 'es'; applyLang(); } } catch (e) {}
 loadEvents();   // v18
+restoreDraft();   // v34
+versionGuard();   // v34
+try {
+  document.getElementById('f').addEventListener('input', saveDraftSoon);
+  document.getElementById('f').addEventListener('change', saveDraftSoon);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') versionGuard(); });
+} catch (e) {}
 
 </script>
 </body>
