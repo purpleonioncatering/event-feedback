@@ -1952,7 +1952,7 @@ function leadPhotoRows() {
    FORM_VERSION is checked against the server's minimum when the page opens, when the phone brings it back, and on
    Send. An out-of-date copy saves its answers, then reloads itself past the phone's saved copy. Answers (not photos)
    are saved on this phone as they are typed and come back after any reload; a sent report clears them. */
-var FORM_VERSION = 34;
+var FORM_VERSION = 35;
 var DRAFT_KEY = 'po_feedback_draft', DRAFT_DAYS = 3;
 function saveDraft() {
   try {
@@ -2030,6 +2030,17 @@ function reloadFresh() {
   } catch (e) {}
   location.replace(location.pathname + '?v=' + Date.now());
   return true;
+}
+/* v34.1 — if the automatic reload already ran and the page is still out of date, one big button does it. */
+function refreshButton() {
+  saveDraft();
+  msg('err', L('This form was updated. Tap the button to refresh it. Your answers are kept.',
+               'El formulario se actualizó. Toca el botón para recargarlo. Tus respuestas se guardan.'));
+  var m = document.getElementById('msg'), b = document.createElement('button');
+  b.type = 'button'; b.className = 'add'; b.style.marginTop = '.6rem';
+  b.textContent = L('Refresh the form', 'Recargar el formulario');
+  b.onclick = function () { saveDraft(); location.replace(location.pathname + '?v=' + Date.now()); };
+  m.appendChild(document.createElement('br')); m.appendChild(b);
 }
 function versionGuard() {
   try {
@@ -2389,6 +2400,7 @@ function sendReport() {
       btn.disabled = false; btn.textContent = t('Send report');
       // t(): a server refusal that is also a page string (the v9 training ones) shows in Spanish
       if (res && res.reload && reloadFresh()) return;   // v34: out of date, answers saved, reloading
+      if (res && res.reload) { refreshButton(); return; }   // v34.1: the automatic reload already ran once: one tap
       if (!res || !res.ok) return msg('err', L('Not saved: ', 'No se guardó: ') + t((res && res.error) || 'unknown error') +
         L(' — screenshot this and email it to kitchen@purpleonioncatering.com.', ' — toma una captura y mándala a kitchen@purpleonioncatering.com.'));
       clearDraft();   // v34
