@@ -993,13 +993,20 @@
     <!-- ============ ITEM LOOP - chef + captain + sales ============ -->
     <fieldset class="roleonly" id="s-items">
       <legend>Items that had a problem</legend>
-      <p class="hint" style="margin:0 0 .9rem">
-        Only if something went wrong. One block per item &mdash; each gets its own problem and its
-        own photo. Nothing wrong? Leave this empty and send.</p>
-
+      <div class="q" id="anyItemsQ">
+      <label class="req">Did any food item have a problem?</label>
+      <div class="choices">
+        <label><input type="radio" name="anyItems" value="Yes" onchange="itemsToggle()">Yes</label>
+        <label><input type="radio" name="anyItems" value="No" onchange="itemsToggle()">No, everything was right</label>
+      </div>
+      <p class="hint">You were there. If something was short, late, wrong or off, say so here: we can't fix what isn't reported.</p>
+    </div>
+    <div id="itemsWrap">
+      <p class="hint" style="margin:0 0 .9rem">One block per item &mdash; each gets its own problem and its own photo.</p>
       <div id="items"></div>
       <button type="button" class="add" onclick="addItem()">+ Add an item that had a problem</button>
-    </fieldset>
+    </div>
+  </fieldset>
 
     <button type="button" class="send" id="send" onclick="sendReport()">Send report</button>
   </form>
@@ -1057,8 +1064,8 @@
         <label><input type="checkbox" value="Missing entirely">Missing entirely</label>
         <label><input type="checkbox" value="Did not hold or reheat well">Did not hold or reheat well</label>
         <label><input type="checkbox" value="Allergen or dietary issue">Allergen or dietary issue</label>
-        <label><input type="checkbox" value="Other">Other</label>
       </div>
+      <p class="hint">Stale, hard, melted, raw, broken or the wrong texture = Quality or condition on arrival.</p>
 
       <div class="reveal tempWrap">
         <label class="req">What did it read, in &deg;F?</label>
@@ -1262,7 +1269,13 @@ var ES = {
   'Do you have any beverage feedback?': '¿Tienes comentarios sobre las bebidas?',
   'Do you have any staffing feedback?': '¿Tienes comentarios sobre el personal?',
   'Items that had a problem': 'Platos que tuvieron un problema',
-  'Only if something went wrong. One block per item — each gets its own problem and its own photo. Nothing wrong? Leave this empty and send.': 'Solo si algo salió mal. Un bloque por plato — cada uno con su propio problema y su propia foto. ¿Nada salió mal? Déjalo vacío y envía.',
+  'One block per item — each gets its own problem and its own photo.': 'Un bloque por plato — cada uno con su propio problema y su propia foto.',
+  'Did any food item have a problem?': '¿Algún plato tuvo un problema?', 'No, everything was right': 'No, todo salió bien',
+  "You were there. If something was short, late, wrong or off, say so here: we can't fix what isn't reported.": 'Tú estabas ahí. Si algo faltó, llegó tarde, vino mal o no estaba bien, dilo aquí: no podemos arreglar lo que no se reporta.',
+  'Stale, hard, melted, raw, broken or the wrong texture = Quality or condition on arrival.': 'Viejo, duro, derretido, crudo, roto o con la textura equivocada = Calidad o estado al llegar.',
+  'Say whether any food item had a problem.': 'Di si algún plato tuvo un problema.',
+  'Add the item that had a problem.': 'Agrega el plato que tuvo el problema.',
+  'say what happened, in a few words.': 'di qué pasó, en pocas palabras.',
   '+ Add an item that had a problem': '+ Agregar un plato que tuvo un problema',
   'Send report': 'Enviar reporte', 'Sending…': 'Enviando…', 'Uploading…': 'Subiendo…',
   'What good feedback looks like': 'Cómo se ve un buen reporte',
@@ -1483,6 +1496,7 @@ function setRole() {
   show('s-bar',     r === 'Bartender');
   show('s-sales',   r === 'Sales');
   show('s-items',   r === 'Chef' || r === 'Captain' || r === 'Sales');
+  itemsToggle();   // v32
   document.getElementById('chefQs').style.display = r === 'Chef' ? '' : 'none';
   // v8: plate-up time + photos worth sharing — the two people who watch the food go out
   document.getElementById('crewQs').style.display = r === 'Chef' || r === 'Captain' ? '' : 'none';
@@ -1954,6 +1968,20 @@ function val(id) { return (document.getElementById(id).value || '').trim(); }
 
 /* Not named submit(): an inline onclick inside the <form> resolves submit() to form.submit(), which
    reloads the page with the answers in the URL and sends nothing (live bug until 2026-10-07). */
+/* v32 - no easy boxes (his call 12/10): a detail box needs real words, not "n/a" or "ok". */
+function weak(s) {
+  s = String(s || '').trim();
+  return s.length < 15 || /^(n\/?a|na|none|nothing|no|ok|okay|good|fine|idk|test|-+|\.+)\W*$/i.test(s);
+}
+function crewRole() { var r = val('role'); return r === 'Chef' || r === 'Captain'; }
+function itemsToggle() {
+  var q = document.getElementById('anyItemsQ'), w = document.getElementById('itemsWrap');
+  if (!q || !w) return;
+  var gate = crewRole();
+  q.style.display = gate ? '' : 'none';
+  w.style.display = !gate || radio('anyItems') === 'Yes' ? '' : 'none';
+}
+
 function sendReport() {
   var btn = document.getElementById('send');
 
@@ -1974,12 +2002,12 @@ function sendReport() {
 
   if (role === 'Chef') {    // equipment + truck are chef-only (captains/bartenders can't answer them)
     if (!radio('equipment')) return msg('err', 'Please answer the equipment question.');
-    if (radio('equipment') !== 'Yes' && !val('equipmentDetail'))
+    if (radio('equipment') !== 'Yes' && weak(val('equipmentDetail')))
       return msg('err', 'Say which piece of equipment, and what happened.');
 
     if (!val('truckArrival')) return msg('err', 'Enter the time the truck arrived.');
     if (!radio('truckOnTime')) return msg('err', 'Please answer the truck arrival question.');
-    if (radio('truckOnTime') === 'No' && !val('truckLateDetail'))
+    if (radio('truckOnTime') === 'No' && weak(val('truckLateDetail')))
       return msg('err', 'Say how late the truck was and what happened.');
   }
   if (!ownEvent) {   // sales (and a tasting report) don't rate event service
@@ -2063,9 +2091,9 @@ function sendReport() {
                   ['loadOut', 'breakdown and load-out'], ['venueClosed', 'venue check-out']];
     for (var c = 0; c < capReq.length; c++)
       if (!radio(capReq[c][0])) return msg('err', 'Captain section: please answer the ' + capReq[c][1] + ' question.');
-    if (radio('guestConcerns') === 'Yes' && !val('guestConcernsDetail')) return msg('err', 'Describe the guest concern.');
-    if (radio('loadIn')  !== 'Smooth' && !val('loadInDetail'))  return msg('err', 'Say what happened at load-in.');
-    if (radio('loadOut') !== 'Smooth' && !val('loadOutDetail')) return msg('err', 'Say what happened at load-out.');
+    if (radio('guestConcerns') === 'Yes' && weak(val('guestConcernsDetail'))) return msg('err', 'Describe the guest concern.');
+    if (radio('loadIn')  !== 'Smooth' && weak(val('loadInDetail')))  return msg('err', 'Say what happened at load-in.');
+    if (radio('loadOut') !== 'Smooth' && weak(val('loadOutDetail'))) return msg('err', 'Say what happened at load-out.');
     if (!val('capWhereReturned')) return msg('err', 'Say where alcohol, rentals and equipment ended up.');
 
     /* v3 captain questions */
@@ -2077,24 +2105,24 @@ function sendReport() {
     for (var c2 = 0; c2 < capReq2.length; c2++)
       if (!radio(capReq2[c2][0])) return msg('err', 'Captain section: please answer the ' + capReq2[c2][1] + ' question.');
     if (radio('onSchedule') === 'No') {
-      if (!val('offScheduleCause')) return msg('err', 'Say what caused the schedule delay.');
+      if (weak(val('offScheduleCause'))) return msg('err', 'Say what caused the schedule delay.');
       if (!val('howLate')) return msg('err', 'Say how late the event ran.');
     }
-    if (radio('onsiteChanges') === 'Yes' && !val('changesDetail')) return msg('err', 'Describe the onsite changes and who approved.');
-    if (radio('everyoneOnTime') === 'No' && !val('punctualityDetail')) return msg('err', 'Say who was late and what happened.');
-    if (radio('correctUniform') === 'No' && !val('uniformDetail')) return msg('err', 'Say who had a uniform issue and what happened.');
-    if (radio('damagedBroken') === 'Yes' && !val('damageDetail')) return msg('err', 'List what was damaged, broken, or missing.');
+    if (radio('onsiteChanges') === 'Yes' && weak(val('changesDetail'))) return msg('err', 'Describe the onsite changes and who approved.');
+    if (radio('everyoneOnTime') === 'No' && weak(val('punctualityDetail'))) return msg('err', 'Say who was late and what happened.');
+    if (radio('correctUniform') === 'No' && weak(val('uniformDetail'))) return msg('err', 'Say who had a uniform issue and what happened.');
+    if (radio('damagedBroken') === 'Yes' && weak(val('damageDetail'))) return msg('err', 'List what was damaged, broken, or missing.');
     if (radio('safetyIncident') === 'Yes' && !radio('incidentReport')) return msg('err', 'Answer whether the incident report was filed.');
     if (radio('tempStaff') === 'Yes') {
       if (!radio('tempProblem')) return msg('err', 'Answer whether there was a temp staff problem.');
-      if (radio('tempProblem') === 'Yes' && !val('tempDetail')) return msg('err', 'Name the temp and say what happened.');
+      if (radio('tempProblem') === 'Yes' && weak(val('tempDetail'))) return msg('err', 'Name the temp and say what happened.');
     }
     if (radio('cashTip') === 'Yes') {
       if (!val('tipAmount')) return msg('err', 'Enter the tip amount.');
       if (!radio('tipShared')) return msg('err', 'Answer whether the tip was shared per policy.');
     }
-    if (radio('venueNotes') === 'Yes' && !val('venueNotesDetail')) return msg('err', 'Explain what a manager should know about this venue/client.');
-    if (radio('coreValue') === 'Yes' && !val('coreValueDetail')) return msg('err', 'Say who, what they did, and which Core Value.');
+    if (radio('venueNotes') === 'Yes' && weak(val('venueNotesDetail'))) return msg('err', 'Explain what a manager should know about this venue/client.');
+    if (radio('coreValue') === 'Yes' && weak(val('coreValueDetail'))) return msg('err', 'Say who, what they did, and which Core Value.');
 
     captain = {
       clientCheckIn: radio('clientCheckIn'), guestConcerns: radio('guestConcerns'),
@@ -2119,18 +2147,18 @@ function sendReport() {
   if (role === 'Bartender') {
     if (!radio('barSource')) return msg('err', 'Bar section: say whose alcohol it was.');
     if (!radio('barSetup')) return msg('err', 'Bar section: answer the bar setup question.');
-    if (radio('barSetup') === 'No' && !val('barSetupDetail')) return msg('err', 'Describe how the bar setup was different.');
+    if (radio('barSetup') === 'No' && weak(val('barSetupDetail'))) return msg('err', 'Describe how the bar setup was different.');
     if (!radio('barSupplies')) return msg('err', 'Bar section: answer the supplies question.');
     if (!radio('barIssue')) return msg('err', 'Bar section: answer the guest/alcohol issue question.');
-    if (radio('barIssue') === 'Yes' && !val('barIssueDetail')) return msg('err', 'Describe the guest or alcohol issue.');
+    if (radio('barIssue') === 'Yes' && weak(val('barIssueDetail'))) return msg('err', 'Describe the guest or alcohol issue.');
     if (!notOurBar() && !radio('barAlcoholReturned')) return msg('err', 'Bar section: answer the alcohol return question.');
-    if (!notOurBar() && radio('barAlcoholReturned') === 'No' && !val('barReturnDetail')) return msg('err', 'Say where the alcohol was left.');
+    if (!notOurBar() && radio('barAlcoholReturned') === 'No' && weak(val('barReturnDetail'))) return msg('err', 'Say where the alcohol was left.');
     if (!radio('barDamaged')) return msg('err', 'Bar section: answer the damaged/missing question.');
-    if (radio('barDamaged') === 'Yes' && !val('barDamageDetail')) return msg('err', 'List what was damaged or missing from the bar.');
+    if (radio('barDamaged') === 'Yes' && weak(val('barDamageDetail'))) return msg('err', 'List what was damaged or missing from the bar.');
     if (!radio('barVenueNotes')) return msg('err', 'Bar section: answer the venue/client notes question.');
-    if (radio('barVenueNotes') === 'Yes' && !val('barVenueDetail')) return msg('err', 'Explain what a manager should know.');
+    if (radio('barVenueNotes') === 'Yes' && weak(val('barVenueDetail'))) return msg('err', 'Explain what a manager should know.');
     if (!radio('barFollowUp')) return msg('err', 'Bar section: answer the follow-up question.');
-    if (radio('barFollowUp') === 'Yes' && !val('barFollowDetail')) return msg('err', 'Explain what needs follow-up.');
+    if (radio('barFollowUp') === 'Yes' && weak(val('barFollowDetail'))) return msg('err', 'Explain what needs follow-up.');
     bar = {
       alcoholSource: radio('barSource'),
       barSetup: radio('barSetup'), barSetupDetail: val('barSetupDetail'),
@@ -2155,7 +2183,10 @@ function sendReport() {
   }
 
   /* ---- item validation (chef + captain) ---- */
-  var blocks = vis('s-items') ? [].slice.call(document.querySelectorAll('#items .item')) : [];
+  var anyItems = crewRole() ? radio('anyItems') : '';   // v32
+  if (crewRole() && anyItems !== 'Yes' && anyItems !== 'No') return msg('err', 'Say whether any food item had a problem.');
+  var blocks = vis('s-items') && anyItems !== 'No' ? [].slice.call(document.querySelectorAll('#items .item')) : [];
+  if (anyItems === 'Yes' && !blocks.length) return msg('err', 'Add the item that had a problem.');
   for (var k = 0; k < blocks.length; k++) {
     var b = blocks[k], n = k + 1;
     if (!menuItemOf(b)) return msg('err', 'Item ' + n + ': name the menu item.');
@@ -2165,7 +2196,7 @@ function sendReport() {
     if (isTemp && !b.querySelector('.tempF').value)
       return msg('err', 'Item ' + n + ': give the temperature reading in °F.');
     if (!b.querySelector('.sev').value)         return msg('err', 'Item ' + n + ': choose how bad it was.');
-    if (!b.querySelector('.what').value.trim()) return msg('err', 'Item ' + n + ': say what happened.');
+    if (weak(b.querySelector('.what').value)) return msg('err', 'Item ' + n + ': say what happened, in a few words.');
     // v12: nothing to photograph when the ONLY problem is that the item never came
     var onlyMissing = probs.length === 1 && probs[0].value === 'Missing entirely';
     if (photoRequired() && !onlyMissing && !b.querySelector('.pic').files[0]) return msg('err', 'Item ' + n + ': a photo is required.');
@@ -2189,7 +2220,7 @@ function sendReport() {
         return msg('err', 'A plated meal needs its plate-up time: 5 to 180 minutes.');
     } else if (tppPlated()) {
       notPlatedWhy = val('notPlatedWhy');
-      if (!notPlatedWhy) return msg('err', 'TPP has this as a plated event. Say what happened.');
+      if (weak(notPlatedWhy)) return msg('err', 'TPP has this as a plated event. Say what happened.');
     }
     var cp = document.getElementById('crewPhotos');
     crewFiles = [].slice.call(cp.files || []);
@@ -2252,6 +2283,7 @@ function sendReport() {
       plateUpMinutes: plateUp, crewPhotos: crewPhotos, leaderPhotos: leaderPhotos
     };
     if (crew) { payload.plated = plated; payload.notPlatedWhy = notPlatedWhy; }   // v25
+    if (crewRole()) payload.anyItems = anyItems;   // v32
     if (leaderTastingData) { payload.leaderTasting = leaderTastingData; payload.service = ''; }   // v19
     if (training) payload.training = training;   // v9: omitted entirely when the section is not showing
     send(payload, function (res) {
