@@ -34,6 +34,14 @@
   input[type=text], input[type=email], input[type=date], input[type=number], select, textarea {
     width:100%; padding:.6rem; border:1px solid var(--line); border-radius:4px;
     font:inherit; background:#fff; }
+  /* v36: hour / minute / AM-PM dropdowns in place of the phone's own time box */
+  .tsel { display:inline-grid; grid-template-columns:4.3rem 4rem 5.5rem; gap:.35rem; flex:none; }
+  .tsel .terr { display:none; grid-column:1 / -1; color:var(--warn); font-size:.85rem; font-weight:500; }
+  .tsel.half .terr { display:block; }
+  .tsel select { width:100%; min-width:0; padding:.6rem .3rem; }
+  .tsel.half select { border-color:var(--warn); }
+  .choices label.tlab { justify-content:space-between; align-items:center; }
+  @media (max-width:350px) { .choices label.tlab { flex-wrap:wrap; gap:.2rem; } .choices label.tlab .tsel { margin-left:auto; } }
   .hint { font-size:.8rem; color:var(--muted); margin:.25rem 0 0; }
   .count { font-size:.75rem; color:var(--muted); text-align:right; margin:.2rem 0 0; min-height:1em; }
   .choices label, .checks label { font-weight:400; margin:.4rem 0; display:flex;
@@ -192,15 +200,15 @@
       <label>Course timings (optional)</label>
       <p class="hint">Fill in whatever you timed: start, each course out, end.</p>
       <div class="choices">
-        <label>Start <input type="time" id="ltStart"></label>
-        <label>Apps 1 out <input type="time" id="ltApps1"></label>
-        <label>Apps 2 out <input type="time" id="ltApps2"></label>
-        <label>Salads out <input type="time" id="ltSalads"></label>
-        <label>Entrées 1 out <input type="time" id="ltEntrees1"></label>
-        <label>Entrées 2 out <input type="time" id="ltEntrees2"></label>
-        <label>Dessert out <input type="time" id="ltDessert"></label>
-        <label>Late night out <input type="time" id="ltLateNight"></label>
-        <label>End <input type="time" id="ltEnd"></label>
+        <label>Start <input type="hidden" class="tm" id="ltStart"></label>
+        <label>Apps 1 out <input type="hidden" class="tm" id="ltApps1"></label>
+        <label>Apps 2 out <input type="hidden" class="tm" id="ltApps2"></label>
+        <label>Salads out <input type="hidden" class="tm" id="ltSalads"></label>
+        <label>Entrées 1 out <input type="hidden" class="tm" id="ltEntrees1"></label>
+        <label>Entrées 2 out <input type="hidden" class="tm" id="ltEntrees2"></label>
+        <label>Dessert out <input type="hidden" class="tm" id="ltDessert"></label>
+        <label>Late night out <input type="hidden" class="tm" id="ltLateNight"></label>
+        <label>End <input type="hidden" class="tm" id="ltEnd"></label>
       </div>
 
       <div class="q">
@@ -245,7 +253,7 @@
 
       <!-- v29 (2026-12-09): arrival time + on time, both required; the checker comes from Nowsta -->
       <label class="req">What time did the truck arrive?</label>
-      <input type="time" id="truckArrival">
+      <input type="hidden" class="tm" id="truckArrival">
       <p class="hint" id="checkerLine" style="display:none"></p>
       <div class="reveal" id="checkerWrap">
         <label>Who checked the truck at POC?</label>
@@ -723,8 +731,8 @@
       <!-- v14: tap-to-answer facts, so tastings can be counted (timing, pace, ratings, portions) -->
       <label>What time did the tasting start and end? (optional)</label>
       <div class="choices">
-        <label>Start <input type="time" id="stStart"></label>
-        <label>End <input type="time" id="stEnd"></label>
+        <label>Start <input type="hidden" class="tm" id="stStart"></label>
+        <label>End <input type="hidden" class="tm" id="stEnd"></label>
       </div>
 
       <label class="req">How was the pace between courses?</label>
@@ -1145,7 +1153,7 @@ var ES = {
   'Which piece, and what happened?': '¿Qué pieza y qué pasó?',
   '2 of 4 induction burners dead on arrival': '2 de 4 hornillas de inducción no funcionaban al llegar',
   'Did the truck arrive on time?': '¿El camión llegó a tiempo?',
-  'What time did the truck arrive?': '¿A qué hora llegó el camión?',
+  'What time did the truck arrive?': '¿A qué hora llegó el camión?', 'Hour': 'Hora', 'Min': 'Min',
   'Who checked the truck at POC?': '¿Quién revisó el camión en POC?',
   'Name, if you know it': 'Nombre, si lo sabes',
   'Enter the time the truck arrived.': 'Pon la hora en que llegó el camión.',
@@ -1952,7 +1960,7 @@ function leadPhotoRows() {
    FORM_VERSION is checked against the server's minimum when the page opens, when the phone brings it back, and on
    Send. An out-of-date copy saves its answers, then reloads itself past the phone's saved copy. Answers (not photos)
    are saved on this phone as they are typed and come back after any reload; a sent report clears them. */
-var FORM_VERSION = 35;
+var FORM_VERSION = 36;
 var DRAFT_KEY = 'po_feedback_draft', DRAFT_DAYS = 3;
 function saveDraft() {
   try {
@@ -2077,6 +2085,67 @@ function val(id) { return (document.getElementById(id).value || '').trim(); }
 
 /* Not named submit(): an inline onclick inside the <form> resolves submit() to form.submit(), which
    reloads the page with the answers in the URL and sends nothing (live bug until 2026-10-07). */
+/* ---------------- v36: times are picked, never typed ----------------
+   The browser's own time box hands back NOTHING until hour, minutes and AM/PM are all set, while it still shows
+   "02:30" (Gregory, #65453, 12/14: "not taking truck arrival time"). Three dropdowns fill a hidden field with the same
+   24-hour "14:30" as before, so the server and the sheet are unchanged. A half-picked time is named, never dropped. */
+function timeSel(id, part) { return document.getElementById(id + '_' + part); }
+function timePicks() {
+  [].slice.call(document.querySelectorAll('input.tm')).forEach(function (hid) {
+    var box = document.createElement('span'), id = hid.id;
+    box.className = 'tsel';
+    var add = function (part, first, opts, aria) {
+      var sel = document.createElement('select');
+      sel.id = id + '_' + part;
+      sel.setAttribute('aria-label', aria);
+      [['', first]].concat(opts).forEach(function (o) {
+        var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e);
+      });
+      sel.onchange = function () { timeSync(id); };
+      box.appendChild(sel);
+    };
+    var hrs = [], mins = [], i;
+    for (i = 1; i <= 12; i++) hrs.push([String(i), String(i)]);
+    for (i = 0; i < 60; i++) mins.push([('0' + i).slice(-2), ('0' + i).slice(-2)]);
+    add('h', 'Hour', hrs, 'Hour'); add('m', 'Min', mins, 'Minutes'); add('ap', 'AM/PM', [['AM', 'AM'], ['PM', 'PM']], 'AM/PM');
+    var err = document.createElement('span'); err.className = 'terr'; box.appendChild(err);
+    hid.parentNode.insertBefore(box, hid.nextSibling);
+    if (hid.parentNode.tagName === 'LABEL') hid.parentNode.classList.add('tlab');
+    hid.addEventListener('change', function () { timeShow(id); });   // a restored draft fills the dropdowns
+  });
+}
+function timeSync(id) {
+  var h = timeSel(id, 'h').value, m = timeSel(id, 'm').value, ap = timeSel(id, 'ap').value;
+  document.getElementById(id).value = h && m && ap ? ('0' + (+h % 12 + (ap === 'PM' ? 12 : 0))).slice(-2) + ':' + m : '';
+  var box = timeSel(id, 'h').parentNode;
+  if (box.classList && !timeMissing(id)) box.classList.remove('half');
+}
+function timeShow(id) {
+  var x = /^(\d{1,2}):(\d{2})$/.exec(val(id));
+  if (!x) return;
+  timeSel(id, 'h').value = String((+x[1] + 11) % 12 + 1); timeSel(id, 'm').value = x[2]; timeSel(id, 'ap').value = +x[1] < 12 ? 'AM' : 'PM';
+}
+/* '' when the time is complete or untouched; else the parts still to pick, in words */
+function timeMissing(id) {
+  var miss = [['h', L('the hour', 'la hora')], ['m', L('the minutes', 'los minutos')], ['ap', 'AM/PM']]
+    .filter(function (p) { return !timeSel(id, p[0]).value; }).map(function (p) { return p[1]; });
+  return miss.length && miss.length < 3 ? miss.join(L(' and ', ' y ')) : '';
+}
+/* shows the problem at the bottom AND takes the person to the field */
+function timeErr(id, text) {
+  var box = timeSel(id, 'h').parentNode;
+  msg('err', text);
+  try { box.querySelector('.terr').textContent = trMsg(text); box.classList.add('half'); } catch (e) {}
+  // after msg()'s own smooth scroll has started, so this one wins
+  setTimeout(function () { try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} }, 60);
+}
+function timeHalf(id, name) {
+  var miss = timeMissing(id);
+  if (!miss) return false;
+  timeErr(id, name + L(': pick ', ': elige ') + miss + '.');
+  return true;
+}
+
 /* v32 - no easy boxes (his call 12/10): a detail box needs real words, not "n/a" or "ok". */
 function weak(s) {
   s = String(s || '').trim();
@@ -2114,7 +2183,8 @@ function sendReport() {
     if (radio('equipment') !== 'Yes' && weak(val('equipmentDetail')))
       return msg('err', 'Say which piece of equipment, and what happened.');
 
-    if (!val('truckArrival')) return msg('err', 'Enter the time the truck arrived.');
+    if (timeHalf('truckArrival', L('Truck arrival time', 'Hora de llegada del camión'))) return;   // v36
+    if (!val('truckArrival')) return timeErr('truckArrival', 'Enter the time the truck arrived.');
     if (!radio('truckOnTime')) return msg('err', 'Please answer the truck arrival question.');
     if (radio('truckOnTime') === 'No' && weak(val('truckLateDetail')))
       return msg('err', 'Say how late the truck was and what happened.');
@@ -2126,6 +2196,9 @@ function sendReport() {
   if (leaderTasting()) {   // v19
     if (!val('ltDate')) return msg('err', 'Please enter the tasting date.');
     if (!/^[0-9]{5}$/.test(val('ltTpp'))) return msg('err', 'Tasting TPP # should be five digits.');
+    var ltT = [['ltStart', 'Start'], ['ltApps1', 'Apps 1 out'], ['ltApps2', 'Apps 2 out'], ['ltSalads', 'Salads out'], ['ltEntrees1', 'Entrées 1 out'],
+               ['ltEntrees2', 'Entrées 2 out'], ['ltDessert', 'Dessert out'], ['ltLateNight', 'Late night out'], ['ltEnd', 'End']];
+    for (var lq = 0; lq < ltT.length; lq++) if (timeHalf(ltT[lq][0], t(ltT[lq][1]))) return;   // v36: was saved as blank, silently
     leaderTastingData = {
       tastingDate: val('ltDate'), tastingTpp: val('ltTpp'), startTime: val('ltStart'), endTime: val('ltEnd'),
       apps1Out: val('ltApps1'), apps2Out: val('ltApps2'), saladsOut: val('ltSalads'),
@@ -2161,6 +2234,7 @@ function sendReport() {
       if (!radio('stMatched')) return msg('err', 'Please say whether the food matched the menu.');
       if (radio('stMatched') !== 'Yes' && !val('stMatchedDetail')) return msg('err', 'Say which item was missing or different.');
       if (!radio('stBook')) return msg('err', 'Please answer how likely the client is to book.');
+      if (timeHalf('stStart', t('Start')) || timeHalf('stEnd', t('End'))) return;   // v36
       salesTasting = {
         tastingDate: val('stDate'), tastingTpp: val('stTpp'), fullServiceTpp: val('stFullTpp'),
         serviceStyle: val('stStyle'), tastingChef: val('stChef'),
@@ -2420,6 +2494,7 @@ function sendReport() {
   });
 }
 
+timePicks();   // v36 - before the language and the saved draft
 /* start in the language this phone used last time */
 try { if (localStorage.getItem('po_feedback_lang') === 'es') { LANG = 'es'; applyLang(); } } catch (e) {}
 loadEvents();   // v18
